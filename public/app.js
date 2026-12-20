@@ -33,15 +33,20 @@ const total=()=>round2(rows.reduce((t,r)=>t+(r.heading?0:n(r.amount)),0));
 const fmtDate=v=>{if(!v)return'';const[y,m,d]=v.split('-');return `${+d}/${+m}/${y}`};
 
 function render(){
-  const el=$('#rows');
-  el.innerHTML='<div class="row head"><span>Particulars</span><span>Rate</span><span>Km</span><span>Time</span><span>Toll</span><span>× Days</span><span>Amount</span><span></span></div>';
+  const el=$('#rows');el.innerHTML='';
+  const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/"/g,'&quot;');
   rows.forEach((r,i)=>{
-    const d=document.createElement('div');d.className='row';
-    const esc=s=>String(s||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;');
-    const f=(c,num)=>`<input data-i="${i}" data-c="${c}" value="${esc(r[c])}" ${num?'inputmode="decimal"':''} ${r.heading&&num?'disabled':''}>`;
-    d.innerHTML=f('desc',0)+f('rate',1)+f('km',1)+f('time',1)+f('toll',1)+f('days',1)
-      +`<div class="amt"><input data-i="${i}" data-c="amount" inputmode="decimal" value="${esc(r.amount)}" ${r.heading?'disabled':''}><button class="sug" data-s="${i}" type="button"></button></div>`
-      +`<div><label style="margin:0"><input type="checkbox" data-i="${i}" data-c="heading" ${r.heading?'checked':''}> Heading</label><button data-x="${i}" type="button" aria-label="Remove row" style="padding:2px 8px;margin-top:4px">✕</button></div>`;
+    const d=document.createElement('div');d.className='line'+(r.heading?' is-head':'');
+    const num=(c,l)=>`<div><label>${l}</label><input data-i="${i}" data-c="${c}" value="${esc(r[c])}" inputmode="decimal" enterkeyhint="next"></div>`;
+    d.innerHTML=
+      `<div class="line-top"><span class="n">Line ${i+1}</span><span class="ctl">`
+      +`<label class="switch"><input type="checkbox" data-i="${i}" data-c="heading" ${r.heading?'checked':''}>Heading</label>`
+      +`<button class="del" data-x="${i}" type="button" aria-label="Remove line ${i+1}">✕</button></span></div>`
+      +`<input class="desc" data-i="${i}" data-c="desc" value="${esc(r.desc)}" placeholder="${r.heading?'e.g. 16th & 17th Dec 2026':'Particulars'}" autocapitalize="sentences" enterkeyhint="next">`
+      +(r.heading?'':`<div class="nums">${num('rate','Rate')}${num('km','Km')}${num('time','Time')}${num('toll','Toll')}</div>`
+      +`<div class="amtbox"><div><label>× Days</label><input data-i="${i}" data-c="days" value="${esc(r.days)}" inputmode="decimal"></div>`
+      +`<div><label>Amount</label><input data-i="${i}" data-c="amount" value="${esc(r.amount)}" inputmode="decimal"></div>`
+      +`<button class="sug" data-s="${i}" type="button"></button></div>`);
     el.appendChild(d);
   });
   refresh();
@@ -53,8 +58,9 @@ function refresh(){
     b.style.display=s&&String(s)!==String(r.amount)?'':'none';
   });
   const t=total();
-  $('#total').textContent=t?t.toLocaleString('en-IN',{maximumFractionDigits:2}):'0';
+  $('#total').textContent='₹ '+(t?t.toLocaleString('en-IN',{maximumFractionDigits:2}):'0');
   $('#words').textContent=t?'Rupees: '+words(t):'';
+  save();
   $('#warn').textContent=rows.length>MAXROWS?`The bill fits ${MAXROWS} lines; remove ${rows.length-MAXROWS}.`:'';
 }
 $('#rows').addEventListener('input',e=>{
@@ -70,10 +76,22 @@ $('#rows').addEventListener('click',e=>{
 const chips=[['Heading',{heading:true}],['Car',{}],['Extra Hrs.',{desc:'Extra Hrs.'}],['Extra Km.',{desc:'Extra Km.'}],['Parking',{desc:'Parking'}],['Toll',{desc:'Toll'}],['Other',{}]];
 chips.forEach(([l,o])=>{const b=document.createElement('button');b.type='button';b.textContent='+ '+l;b.onclick=()=>{rows.push(blank(o));render()};$('#chips').appendChild(b)});
 
-// start with the template's usual lines
-[{desc:'',heading:true},{desc:'Innova Crysta'},{desc:'Extra Hrs.'},{desc:'Extra Km.'},{desc:'Parking'},{desc:'Toll'}].forEach(o=>rows.push(blank(o)));
-$('#date').valueAsDate=new Date();
-try{const last=localStorage.getItem('lastBill');if(last&&/^\d+$/.test(last))$('#billno').value=String(+last+1)}catch(e){}
+// draft is kept on this phone so a reload or a phone call doesn't lose the bill
+const FIELDS=['customer','ref','billno','date'];
+let ready=false;
+function save(){if(!ready)return;try{localStorage.setItem('fireflyDraft',JSON.stringify({f:Object.fromEntries(FIELDS.map(k=>[k,$('#'+k).value])),rows}))}catch(e){}}
+function fresh(){
+  rows=[{desc:'',heading:true},{desc:'Innova Crysta'},{desc:'Extra Hrs.'},{desc:'Extra Km.'},{desc:'Parking'},{desc:'Toll'}].map(blank);
+  FIELDS.forEach(k=>$('#'+k).value='');
+  $('#date').valueAsDate=new Date();
+  try{const last=localStorage.getItem('lastBill');if(last&&/^\d+$/.test(last))$('#billno').value=String(+last+1)}catch(e){}
+}
+FIELDS.forEach(k=>$('#'+k).addEventListener('input',save));
+$('#reset').onclick=()=>{if(confirm('Clear this bill and start a new one?')){fresh();render()}};
+let draft=null;try{draft=JSON.parse(localStorage.getItem('fireflyDraft')||'null')}catch(e){}
+if(draft&&Array.isArray(draft.rows)&&draft.rows.length){rows=draft.rows.map(blank);FIELDS.forEach(k=>$('#'+k).value=(draft.f&&draft.f[k])||'')}
+else fresh();
+ready=true;
 render();
 
 /* ---------- PDF (matches the FireFly_bill_sidd layout, 468 x 648 pt) ---------- */
@@ -175,12 +193,21 @@ async function makePDF(){
   T('For Firefly',377.9,542.1+dy,10,{c:BLUE});
   return doc;
 }
-$('#pdf').onclick=async()=>{
-  if(rows.length>MAXROWS){alert(`Please keep it to ${MAXROWS} lines.`);return}
+async function build(){
+  if(rows.length>MAXROWS){alert(`Please keep it to ${MAXROWS} lines.`);return null}
   const doc=await makePDF();
   const no=$('#billno').value.trim();
   try{if(/^\d+$/.test(no))localStorage.setItem('lastBill',no)}catch(e){}
   const name=($('#customer').value.trim()||'bill').replace(/[^\w\- ]+/g,'').slice(0,40);
-  doc.save(`Firefly bill ${no||'draft'} ${name}.pdf`);
+  return{doc,file:`Firefly bill ${no||'draft'} ${name}.pdf`};
+}
+$('#pdf').onclick=async()=>{const r=await build();if(r)r.doc.save(r.file)};
+$('#share').onclick=async()=>{
+  const r=await build();if(!r)return;
+  const f=new File([r.doc.output('blob')],r.file,{type:'application/pdf'});
+  try{
+    if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:r.file});return}
+  }catch(e){if(e&&e.name==='AbortError')return}
+  r.doc.save(r.file); // browsers that can't share files just download
 };
 window.__makePDF=makePDF;

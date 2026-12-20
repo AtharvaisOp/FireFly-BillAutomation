@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Firefly Bills</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#14171c;--mute:#667085;--line:#d9dde3;--brand:#2f5fb8}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1115;--card:#181b21;--ink:#eceff4;--mute:#98a2b3;--line:#2a2f38;--brand:#6b94ff}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans-serif}
+main{max-width:980px;margin:0 auto;padding:16px}
+h1{font-size:20px;margin:8px 0 16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+label{display:block;font-size:12px;color:var(--mute);margin-bottom:4px}
+input[type=text],input[type=date],input:not([type]){width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit}
+.rows{overflow-x:auto}
+.row{display:grid;grid-template-columns:minmax(170px,2.2fr) repeat(5,minmax(62px,.8fr)) minmax(150px,1.5fr) 36px;gap:8px;margin-bottom:8px;min-width:820px;align-items:center}
+.row.head{font-size:12px;color:var(--mute);margin-bottom:4px}
+.amt{display:flex;gap:6px}.amt button{white-space:nowrap}
+button{padding:10px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;cursor:pointer}
+button.primary{background:var(--brand);border-color:var(--brand);color:#fff}
+.sug{font-size:12px;padding:6px 8px;color:var(--brand)}
+.total{display:flex;justify-content:space-between;font-size:18px;font-weight:600;margin-top:12px}
+.words{color:var(--mute);margin-top:4px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.hint{font-size:12px;color:var(--mute);margin-top:8px}
+.warn{color:#b42318}
+</style>
+</head>
+<body>
+<main>
+<h1>Firefly · New bill</h1>
+<div class="card grid">
+  <div><label>Name (customer)</label><input id="customer"></div>
+  <div><label>Ref (reference person)</label><input id="ref"></div>
+  <div><label>Bill No.</label><input id="billno" inputmode="numeric"></div>
+  <div><label>Date</label><input id="date" type="date"></div>
+</div>
+<div class="card">
+  <div class="rows" id="rows"></div>
+  <div class="bar" id="chips"></div>
+  <div class="hint">Tick “Heading” for a line like “16th &amp; 17th Dec 2026” (underlined, no amount). “× Days” is only used to suggest an amount and isn’t printed. The bill holds up to 12 lines.</div>
+  <div class="total"><span>Total</span><span id="total">0</span></div>
+  <div class="words" id="words"></div>
+  <div class="warn" id="warn"></div>
+</div>
+<div class="bar"><button class="primary" id="pdf">Download PDF</button></div>
+</main>
+<script src="fonts.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

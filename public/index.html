@@ -11,69 +11,97 @@
 <title>Firefly Bills</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <style>
-/* Design tokens lifted from the Firefly bill */
+/* Tokens taken from the Firefly bill itself */
 :root{
-  --blue:#4472C4;      /* labels, address, headings on the bill */
-  --blue-deep:#2E74B5; /* E&O */
-  --link:#0563C1;      /* email link */
-  --purple:#702FA0;    /* “Firefly Car Rentals” watermark */
-  --ink:#000;
-  --paper:#fff;
-  --wash:#f3f6fb;
-  --mute:#5b6b85;
-  --rule:#000;
+  --blue:#4472C4;--blue-deep:#2E74B5;--link:#0563C1;--purple:#702FA0;
+  --ink:#000;--paper:#fff;--desk:#e9eef7;--wash:#f3f6fb;--mute:#5b6b85;--rule:#000;
+  --ok:#1f7a3d;--warn:#b42318;--amber:#9a6700;
   --sans:Calibri,Carlito,"Segoe UI",system-ui,sans-serif;
   --serif:"Times New Roman",Times,"Liberation Serif",serif;
-  --bar:92px;
+  --bar:128px;
 }
-@media(prefers-color-scheme:dark){:root{--blue:#8fb0ee;--blue-deep:#8fb0ee;--link:#7fb2ff;--purple:#c9a2ee;--ink:#f4f6fa;--paper:#12151b;--wash:#1a1f29;--mute:#a3afc4;--rule:#e8ebf2}}
+@media(prefers-color-scheme:dark){:root{--blue:#8fb0ee;--blue-deep:#8fb0ee;--link:#7fb2ff;--purple:#c9a2ee;--ink:#f4f6fa;--paper:#12151b;--desk:#0b0d12;--wash:#1a1f29;--mute:#a3afc4;--rule:#e8ebf2;--ok:#5dd28a;--warn:#ff8a7a;--amber:#e3b341}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.35 var(--sans);padding-bottom:calc(var(--bar) + env(safe-area-inset-bottom))}
-main{max-width:640px;margin:0 auto;padding:0 16px}
-.brand{text-align:center;padding:14px 0 8px}
-.brand img{width:min(260px,70vw);height:auto;display:block;margin:0 auto}
+body{margin:0;background:var(--desk);color:var(--ink);font:16px/1.35 var(--sans);padding-bottom:calc(var(--bar) + env(safe-area-inset-bottom))}
+body.no-bar{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+/* the page is a bill: framed sheet, rules that run past the frame */
+.sheet{max-width:640px;margin:10px auto;background:var(--paper);border:1.7px solid var(--rule);padding:0 16px 8px;position:relative}
+@media(max-width:660px){.sheet{margin:8px}}
+.rule{border:0;border-top:1.2px solid var(--rule);margin:0 -26px}
+.brand{text-align:center;padding:16px 0 8px}
+.brand img{width:min(250px,68vw);height:auto;display:block;margin:0 auto}
 .brand p{margin:2px 0;color:var(--blue);font:bold 13px/1.3 var(--serif)}
-.brand a{color:var(--link)}
-.rule{border:0;border-top:1.5px solid var(--rule);margin:10px -16px}
-h2{font:bold 13px var(--sans);color:var(--blue);margin:18px 0 8px;letter-spacing:.02em}
-.field{margin-bottom:14px}
+.tabs{display:grid;grid-template-columns:1fr 1fr;margin:0 -16px}
+.tabs button{min-height:46px;border:0;background:transparent;color:var(--mute);font:bold 15px var(--sans);border-bottom:3px solid transparent}
+.tabs button.on{color:var(--blue);border-bottom-color:var(--blue)}
+.tabs .cnt{display:inline-block;min-width:20px;padding:0 6px;border-radius:10px;background:var(--wash);font-size:12px;line-height:20px;color:var(--blue)}
+h2{font:bold 13px var(--sans);color:var(--blue);margin:18px 0 8px;letter-spacing:.04em}
+.banner{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--wash);border-left:4px solid var(--purple);padding:8px 10px;margin:12px 0 0;font:bold 14px var(--sans);color:var(--purple)}
+.banner button{min-height:36px;border:0;background:transparent;color:var(--link);font:bold 14px var(--sans);text-decoration:underline}
+.field{margin-bottom:12px}
 .field label{display:block;font:bold 15px var(--sans);color:var(--blue);margin-bottom:2px}
 .field input{width:100%;font:bold 18px var(--serif);color:var(--ink);background:transparent;border:0;border-bottom:1.5px solid var(--rule);border-radius:0;padding:2px 2px 4px;outline:none;min-height:40px}
 .field input:focus{border-bottom-color:var(--blue);box-shadow:0 2px 0 var(--blue)}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.numhelp{margin-top:6px;font:14px var(--sans);color:var(--mute)}
+.numhelp .last{display:block;margin-bottom:6px}
+.numhelp .last b{color:var(--ink);font-family:var(--serif)}
+.pills{display:flex;flex-wrap:wrap;gap:8px}
+.pill{min-height:44px;padding:0 14px;border-radius:22px;border:1.5px solid var(--blue);background:transparent;color:var(--blue);font:bold 15px var(--sans)}
+.pill.on{background:var(--blue);color:#fff}
+.pill.alt{border-color:var(--purple);color:var(--purple)}
+.dup{margin-top:8px;padding:8px 10px;border-left:4px solid var(--warn);background:var(--wash);color:var(--warn);font:bold 14px var(--sans)}
+.dup button{min-height:36px;border:0;background:transparent;color:var(--link);font:bold 14px var(--sans);text-decoration:underline;padding:0 0 0 6px}
 
 .line{background:var(--wash);border-left:4px solid var(--blue);border-radius:6px;padding:12px;margin-bottom:12px}
 .line.is-head{border-left-color:var(--purple)}
 .line-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
 .line-top .n{font:bold 12px var(--sans);color:var(--mute)}
-.line-top .ctl{display:flex;align-items:center;gap:10px}
-.switch{display:flex;align-items:center;gap:6px;font:bold 13px var(--sans);color:var(--blue);min-height:44px}
-.switch input{width:22px;height:22px;accent-color:var(--blue)}
-.mv{min-width:44px;min-height:44px;border:1.5px solid var(--blue);background:transparent;color:var(--blue);font-size:16px;border-radius:8px}
+.line-top .ctl{display:flex;align-items:center;gap:4px}
+.mv,.del{min-width:44px;min-height:44px;border-radius:8px;font-size:16px;background:transparent}
+.mv{border:1.5px solid var(--blue);color:var(--blue)}
 .mv:disabled{opacity:.25}
 .mv:active:not(:disabled){background:var(--blue);color:#fff}
-.line-top .ctl{gap:4px}
-.allow{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
-.allow label{display:block;font:bold 12px var(--sans);color:var(--blue);margin-bottom:2px}
-.allow input{width:100%;font:bold 17px var(--serif);text-align:center;color:var(--ink);background:var(--paper);border:1px solid var(--rule);border-radius:6px;padding:8px 2px;min-height:44px}
-.del{min-width:44px;min-height:44px;border:0;background:transparent;color:var(--mute);font-size:20px;border-radius:8px}
+.del{border:0;color:var(--mute);font-size:20px}
+.switch{display:flex;align-items:center;gap:6px;font:bold 13px var(--sans);color:var(--blue);min-height:44px;margin-left:6px}
+.switch input{width:22px;height:22px;accent-color:var(--blue)}
 .line .desc{width:100%;font:bold 18px var(--serif);color:var(--ink);background:var(--paper);border:1px solid var(--rule);border-radius:6px;padding:10px;min-height:46px}
 .line.is-head .desc{text-decoration:underline}
 .nums{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
-.nums label,.amtbox label{display:block;font:bold 12px var(--sans);color:var(--blue);margin-bottom:2px}
-.nums input,.amtbox input{width:100%;font:bold 17px var(--serif);text-align:center;color:var(--ink);background:var(--paper);border:1px solid var(--rule);border-radius:6px;padding:8px 2px;min-height:44px}
+.allow{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.nums label,.allow label,.amtbox label{display:block;font:bold 12px var(--sans);color:var(--blue);margin-bottom:2px}
+.nums input,.allow input,.amtbox input{width:100%;font:bold 17px var(--serif);text-align:center;color:var(--ink);background:var(--paper);border:1px solid var(--rule);border-radius:6px;padding:8px 2px;min-height:44px}
 .amtbox{display:grid;grid-template-columns:72px 1fr auto;gap:8px;align-items:end;margin-top:10px}
-.amtbox input{text-align:right;padding-right:10px}
+.amtbox input[data-c=amount]{text-align:right;padding-right:10px}
 .sug{min-height:44px;padding:0 12px;border-radius:6px;border:1.5px solid var(--blue);background:transparent;color:var(--blue);font:bold 15px var(--sans)}
 .sug:active{background:var(--blue);color:#fff}
-.chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0 10px;margin:0 -16px;padding-left:16px;padding-right:16px;scrollbar-width:none}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:4px 16px 10px;margin:0 -16px;scrollbar-width:none}
 .chips::-webkit-scrollbar{display:none}
-.chip{flex:none;min-height:44px;padding:0 14px;border-radius:22px;border:1.5px solid var(--blue);background:var(--paper);color:var(--blue);font:bold 15px var(--sans)}
-.chip.h{border-color:var(--purple);color:var(--purple)}
 .hint{font-size:13px;color:var(--mute);margin:4px 0 0}
-.warn{color:#b42318;font-weight:bold;font-size:14px;margin-top:6px}
-.reset{margin:22px 0 8px;width:100%;min-height:44px;border:0;background:transparent;color:var(--mute);font:bold 14px var(--sans);text-decoration:underline}
+.warn{color:var(--warn);font-weight:bold;font-size:14px;margin-top:6px}
+.linkbtn{margin:18px 0 6px;width:100%;min-height:44px;border:0;background:transparent;color:var(--mute);font:bold 14px var(--sans);text-decoration:underline}
+
+/* Bills register */
+.filters{display:flex;gap:8px;overflow-x:auto;padding:12px 16px 4px;margin:0 -16px;scrollbar-width:none}
+.filters::-webkit-scrollbar{display:none}
+.syncrow{display:flex;justify-content:space-between;align-items:center;font:13px var(--sans);color:var(--mute);padding:8px 0}
+.syncrow button{min-height:36px;border:0;background:transparent;color:var(--link);font:bold 13px var(--sans);text-decoration:underline}
+.bill{border-top:1.2px solid var(--rule);margin:0 -16px}
+.bill:last-child{border-bottom:1.2px solid var(--rule)}
+.bill-head{width:100%;display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;text-align:left;background:transparent;border:0;padding:12px 16px;min-height:64px;color:var(--ink)}
+.bill-head .no{font:bold 22px var(--serif);min-width:62px}
+.bill-head .who{font:bold 16px var(--serif);overflow:hidden}
+.bill-head .who span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bill-head .who small{display:block;font:13px var(--sans);color:var(--mute);margin-top:2px}
+.chip{font:bold 12px var(--sans);padding:4px 10px;border-radius:12px;border:1.5px solid currentColor;white-space:nowrap}
+.st-draft{color:var(--mute)}.st-sent{color:var(--amber)}.st-approved{color:var(--ok)}.st-discarded{color:var(--warn)}
+.bill.discarded .no,.bill.discarded .who span{text-decoration:line-through;opacity:.6}
+.bill-actions{display:flex;flex-wrap:wrap;gap:8px;padding:0 16px 14px}
+.act{min-height:44px;padding:0 14px;border-radius:8px;border:1.5px solid var(--blue);background:transparent;color:var(--blue);font:bold 15px var(--sans)}
+.act.ok{border-color:var(--ok);color:var(--ok)}
+.act.bad{border-color:var(--warn);color:var(--warn)}
+.empty{padding:28px 0;text-align:center;color:var(--mute)}
 
 .bar{position:fixed;left:0;right:0;bottom:0;background:var(--paper);border-top:1.5px solid var(--rule);padding:10px 16px calc(10px + env(safe-area-inset-bottom));z-index:5}
 .bar-in{max-width:640px;margin:0 auto}
@@ -81,47 +109,66 @@ h2{font:bold 13px var(--sans);color:var(--blue);margin:18px 0 8px;letter-spacing
 .sum b{font:bold 13px var(--sans);color:var(--blue)}
 .sum .amt{font:bold 22px var(--serif)}
 .words{font:bold 12px var(--serif);color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:15px}
-.acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
-.btn{min-height:46px;border-radius:8px;border:1.5px solid var(--blue);font:bold 17px var(--sans);background:transparent;color:var(--blue)}
+.acts{display:grid;grid-template-columns:auto 1fr 1.25fr;gap:8px;margin-top:6px}
+.btn{min-height:46px;border-radius:8px;border:1.5px solid var(--blue);font:bold 16px var(--sans);background:transparent;color:var(--blue);padding:0 14px}
 .btn.primary{background:var(--blue);color:#fff}
 .btn:active{opacity:.85}
-@media(min-width:700px){.nums{gap:12px}}
+.toast{position:fixed;left:50%;bottom:calc(var(--bar) + 14px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#14171c;color:#fff;font:bold 14px var(--sans);padding:10px 16px;border-radius:10px;z-index:9;max-width:86vw;text-align:center}
+body.no-bar .toast{bottom:calc(20px + env(safe-area-inset-bottom))}
 </style>
 </head>
 <body>
-<main>
+<div class="sheet">
   <header class="brand">
     <img src="assets/header.png" alt="Firefly">
     <p>26, N.A.Sawant Marg,Colaba,Mumbai-400 005</p>
   </header>
   <hr class="rule">
+  <nav class="tabs">
+    <button id="tabNew" class="on" type="button">New bill</button>
+    <button id="tabBills" type="button">Bills <span class="cnt" id="cnt">0</span></button>
+  </nav>
+  <hr class="rule">
 
-  <h2>BILL DETAILS</h2>
-  <div class="field"><label for="customer">Name:</label><input id="customer" autocomplete="off" autocapitalize="words" enterkeyhint="next"></div>
-  <div class="field"><label for="ref">Ref:</label><input id="ref" autocomplete="off" autocapitalize="words" enterkeyhint="next"></div>
-  <div class="two">
-    <div class="field"><label for="billno">Bill No.</label><input id="billno" inputmode="numeric" autocomplete="off"></div>
+  <section id="viewNew">
+    <div class="banner" id="editing" hidden><span id="editingText"></span><button id="closeEdit" type="button">Start new</button></div>
+
+    <h2>BILL DETAILS</h2>
+    <div class="field"><label for="customer">Name:</label><input id="customer" autocomplete="off" autocapitalize="words" enterkeyhint="next"></div>
+    <div class="field"><label for="ref">Ref:</label><input id="ref" autocomplete="off" autocapitalize="words" enterkeyhint="next"></div>
+    <div class="field"><label for="billno">Bill No.</label><input id="billno" inputmode="numeric" autocomplete="off">
+      <div class="numhelp" id="numhelp"></div>
+      <div class="dup" id="dup" hidden></div>
+    </div>
     <div class="field"><label for="date">Date:</label><input id="date" type="date"></div>
-  </div>
 
-  <h2>PARTICULARS</h2>
-  <div id="rows"></div>
-  <div class="chips" id="chips"></div>
-  <p class="hint">Use <b>Heading</b> for a line like “16th &amp; 17th Dec 2026”. The suggested amount is rate × km/time/days, plus toll and both driver allowances. Days and allowances help work out the amount and aren’t printed as separate columns. Up to 12 lines fit on the bill.</p>
-  <div class="warn" id="warn"></div>
-  <button class="reset" id="reset" type="button">Start a new bill</button>
-</main>
+    <h2>PARTICULARS</h2>
+    <div id="rows"></div>
+    <div class="chips" id="chips"></div>
+    <p class="hint">The suggested amount is rate × km/time/days, plus toll and both driver allowances. Days and allowances help work out the amount and aren’t printed as separate columns. Up to 12 lines fit on the bill.</p>
+    <div class="warn" id="warn"></div>
+    <button class="linkbtn" id="reset" type="button">Clear and start a new bill</button>
+  </section>
 
-<div class="bar">
+  <section id="viewBills" hidden>
+    <div class="filters" id="filters"></div>
+    <div class="syncrow"><span id="syncText"></span><button id="syncNow" type="button">Sync now</button></div>
+    <div id="list"></div>
+  </section>
+</div>
+
+<div class="bar" id="bar">
   <div class="bar-in">
-    <div class="sum"><b>Total</b><span class="amt" id="total">0</span></div>
+    <div class="sum"><b>Total</b><span class="amt" id="total">₹ 0</span></div>
     <div class="words" id="words"></div>
     <div class="acts">
+      <button class="btn" id="save" type="button">Save</button>
       <button class="btn" id="share" type="button">Share</button>
       <button class="btn primary" id="pdf" type="button">Download PDF</button>
     </div>
   </div>
 </div>
+<div class="toast" id="toast" hidden></div>
 <script src="fonts.js"></script>
 <script src="app.js"></script>
 </body>

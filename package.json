@@ -1,0 +1,6 @@
+{
+  "name": "firefly-bill-automation",
+  "private": true,
+  "version": "1.0.0",
+  "dependencies": { "@vercel/blob": "^3.0.0" }
+}

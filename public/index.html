@@ -50,6 +50,13 @@ h2{font:bold 13px var(--sans);color:var(--blue);margin:18px 0 8px;letter-spacing
 .line-top .ctl{display:flex;align-items:center;gap:10px}
 .switch{display:flex;align-items:center;gap:6px;font:bold 13px var(--sans);color:var(--blue);min-height:44px}
 .switch input{width:22px;height:22px;accent-color:var(--blue)}
+.mv{min-width:44px;min-height:44px;border:1.5px solid var(--blue);background:transparent;color:var(--blue);font-size:16px;border-radius:8px}
+.mv:disabled{opacity:.25}
+.mv:active:not(:disabled){background:var(--blue);color:#fff}
+.line-top .ctl{gap:4px}
+.allow{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.allow label{display:block;font:bold 12px var(--sans);color:var(--blue);margin-bottom:2px}
+.allow input{width:100%;font:bold 17px var(--serif);text-align:center;color:var(--ink);background:var(--paper);border:1px solid var(--rule);border-radius:6px;padding:8px 2px;min-height:44px}
 .del{min-width:44px;min-height:44px;border:0;background:transparent;color:var(--mute);font-size:20px;border-radius:8px}
 .line .desc{width:100%;font:bold 18px var(--serif);color:var(--ink);background:var(--paper);border:1px solid var(--rule);border-radius:6px;padding:10px;min-height:46px}
 .line.is-head .desc{text-decoration:underline}
@@ -100,7 +107,7 @@ h2{font:bold 13px var(--sans);color:var(--blue);margin:18px 0 8px;letter-spacing
   <h2>PARTICULARS</h2>
   <div id="rows"></div>
   <div class="chips" id="chips"></div>
-  <p class="hint">Use <b>Heading</b> for a line like “16th &amp; 17th Dec 2026”. “Days” only helps work out the amount and isn’t printed. Up to 12 lines fit on the bill.</p>
+  <p class="hint">Use <b>Heading</b> for a line like “16th &amp; 17th Dec 2026”. The suggested amount is rate × km/time/days, plus toll and both driver allowances. Days and allowances help work out the amount and aren’t printed as separate columns. Up to 12 lines fit on the bill.</p>
   <div class="warn" id="warn"></div>
   <button class="reset" id="reset" type="button">Start a new bill</button>
 </main>

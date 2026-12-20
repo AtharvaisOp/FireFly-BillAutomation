@@ -1,15 +1,15 @@
 const $=s=>document.querySelector(s);
 const MAXROWS=12, BASE_CAP=9;
 let rows=[];
-const blank=(o={})=>Object.assign({desc:'',rate:'',km:'',time:'',toll:'',days:'',amount:'',heading:false},o);
+const blank=(o={})=>Object.assign({desc:'',rate:'',km:'',time:'',toll:'',da:'',nda:'',days:'',amount:'',heading:false},o);
 const n=v=>parseFloat(v)||0;
 const round2=x=>Math.round(x*100)/100;
 
-function suggest(r){
+function suggest(r){ // rate × (km | time | days) + toll + driver allowance + night driver allowance
   if(r.heading) return 0;
   const q=n(r.km)||n(r.time)||n(r.days)||1;
-  if(n(r.rate)) return round2(n(r.rate)*q);
-  return round2(n(r.toll));
+  const base=n(r.rate)?n(r.rate)*q:0;
+  return round2(base+n(r.toll)+n(r.da)+n(r.nda));
 }
 const fmtNum=v=>Number.isInteger(v)?String(v):v.toFixed(2);
 
@@ -35,15 +35,19 @@ const fmtDate=v=>{if(!v)return'';const[y,m,d]=v.split('-');return `${+d}/${+m}/$
 function render(){
   const el=$('#rows');el.innerHTML='';
   const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/"/g,'&quot;');
+  const last=rows.length-1;
   rows.forEach((r,i)=>{
     const d=document.createElement('div');d.className='line'+(r.heading?' is-head':'');
     const num=(c,l)=>`<div><label>${l}</label><input data-i="${i}" data-c="${c}" value="${esc(r[c])}" inputmode="decimal" enterkeyhint="next"></div>`;
     d.innerHTML=
       `<div class="line-top"><span class="n">Line ${i+1}</span><span class="ctl">`
+      +`<button class="mv" data-up="${i}" type="button" aria-label="Move line ${i+1} up" ${i===0?'disabled':''}>▲</button>`
+      +`<button class="mv" data-down="${i}" type="button" aria-label="Move line ${i+1} down" ${i===last?'disabled':''}>▼</button>`
       +`<label class="switch"><input type="checkbox" data-i="${i}" data-c="heading" ${r.heading?'checked':''}>Heading</label>`
       +`<button class="del" data-x="${i}" type="button" aria-label="Remove line ${i+1}">✕</button></span></div>`
       +`<input class="desc" data-i="${i}" data-c="desc" value="${esc(r.desc)}" placeholder="${r.heading?'e.g. 16th & 17th Dec 2026':'Particulars'}" autocapitalize="sentences" enterkeyhint="next">`
       +(r.heading?'':`<div class="nums">${num('rate','Rate')}${num('km','Km')}${num('time','Time')}${num('toll','Toll')}</div>`
+      +`<div class="allow">${num('da','Driver allowance')}${num('nda','Night driver allowance')}</div>`
       +`<div class="amtbox"><div><label>× Days</label><input data-i="${i}" data-c="days" value="${esc(r.days)}" inputmode="decimal"></div>`
       +`<div><label>Amount</label><input data-i="${i}" data-c="amount" value="${esc(r.amount)}" inputmode="decimal"></div>`
       +`<button class="sug" data-s="${i}" type="button"></button></div>`);
@@ -72,6 +76,9 @@ $('#rows').addEventListener('click',e=>{
   const t=e.target.closest('button');if(!t)return;
   if(t.dataset.s!=null){rows[t.dataset.s].amount=fmtNum(suggest(rows[t.dataset.s]));render()}
   if(t.dataset.x!=null){rows.splice(t.dataset.x,1);render()}
+  const mv=(i,j)=>{[rows[i],rows[j]]=[rows[j],rows[i]];render();const el=document.querySelectorAll('.line')[j];if(el)el.scrollIntoView({block:'center',behavior:'smooth'})};
+  if(t.dataset.up!=null&&+t.dataset.up>0)mv(+t.dataset.up,+t.dataset.up-1);
+  if(t.dataset.down!=null&&+t.dataset.down<rows.length-1)mv(+t.dataset.down,+t.dataset.down+1);
 });
 const chips=[['Heading',{heading:true}],['Car',{}],['Extra Hrs.',{desc:'Extra Hrs.'}],['Extra Km.',{desc:'Extra Km.'}],['Parking',{desc:'Parking'}],['Toll',{desc:'Toll'}],['Other',{}]];
 chips.forEach(([l,o])=>{const b=document.createElement('button');b.type='button';b.textContent='+ '+l;b.onclick=()=>{rows.push(blank(o));render()};$('#chips').appendChild(b)});

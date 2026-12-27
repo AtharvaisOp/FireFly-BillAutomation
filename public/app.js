@@ -333,7 +333,7 @@ async function makePDF(){
   // frame + rules
   doc.setDrawColor(0,0,0);doc.setLineWidth(1.68);doc.rect(24.6,24.6,419.04,599.04);
   doc.setLineWidth(0.72);
-  [151.6,205.2,222.2,423.2+dy,443.3+dy].forEach(y=>doc.line(8.3,y,460,y));
+  [151.6,205.2,222.2,423.2+dy,443.3+dy].forEach(y=>doc.line(24.6,y,443.64,y));
 
   // watermark + header image
   doc.addImage(wm,'PNG',160.2,312.6,147.5,22.9);

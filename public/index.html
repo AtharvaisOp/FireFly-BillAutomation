@@ -26,10 +26,10 @@
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--desk);color:var(--ink);font:16px/1.35 var(--sans);padding-bottom:calc(var(--bar) + env(safe-area-inset-bottom))}
 body.no-bar{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
-/* the page is a bill: framed sheet, rules that run past the frame */
+/* the page is a bill: framed sheet, rules that stop at the frame */
 .sheet{max-width:640px;margin:10px auto;background:var(--paper);border:1.7px solid var(--rule);padding:0 16px 8px;position:relative}
 @media(max-width:660px){.sheet{margin:8px}}
-.rule{border:0;border-top:1.2px solid var(--rule);margin:0 -26px}
+.rule{border:0;border-top:1.2px solid var(--rule);margin:0 -16px}
 .brand{text-align:center;padding:16px 0 8px}
 .brand img{width:min(250px,68vw);height:auto;display:block;margin:0 auto}
 .brand p{margin:2px 0;color:var(--blue);font:bold 13px/1.3 var(--serif)}

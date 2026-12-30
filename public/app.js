@@ -6,7 +6,7 @@ let cur=null;            // the register record being edited (null = brand-new b
 let register=[];         // every bill, newest synced copy
 let tab='new', filter='all', openId=null;
 
-const blank=(o={})=>Object.assign({desc:'',rate:'',km:'',time:'',toll:'',da:'',nda:'',days:'',amount:'',heading:false},o);
+const blank=(o={})=>Object.assign({desc:'',rate:'',km:'',time:'',toll:'',da:'',nda:'',days:'',amount:'',heading:false,underline:false},o);
 const n=v=>parseFloat(v)||0;
 const round2=x=>Math.round(x*100)/100;
 const uid=()=>(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2));
@@ -145,7 +145,8 @@ function render(){
       +`<button class="mv" data-down="${i}" type="button" aria-label="Move line ${i+1} down" ${i===last?'disabled':''}>▼</button>`
       +`<label class="switch"><input type="checkbox" data-i="${i}" data-c="heading" ${r.heading?'checked':''}>Heading</label>`
       +`<button class="del" data-x="${i}" type="button" aria-label="Remove line ${i+1}">✕</button></span></div>`
-      +`<input class="desc" data-i="${i}" data-c="desc" value="${esc(r.desc)}" placeholder="${r.heading?'e.g. 16th & 17th Dec 2026':'Particulars'}" autocapitalize="sentences" enterkeyhint="next">`
+      +`<div class="desc-row"><input class="desc${r.underline?' ul':''}" data-i="${i}" data-c="desc" value="${esc(r.desc)}" placeholder="${r.heading?'e.g. 16th & 17th Dec 2026':'Particulars'}" autocapitalize="sentences" enterkeyhint="next">`
+      +(r.heading?'':`<button class="ulbtn" data-u="${i}" type="button" aria-label="Underline line ${i+1}" title="Underline" aria-pressed="${!!r.underline}">U</button>`)+'</div>'
       +(r.heading?'':`<div class="nums">${num('rate','Rate')}${num('km','Km')}${num('time','Time')}${num('toll','Toll')}</div>`
       +`<div class="allow">${num('da','Driver allowance')}${num('nda','Night driver allowance')}</div>`
       +`<div class="amtbox"><div><label>× Days</label><input data-i="${i}" data-c="days" value="${esc(r.days)}" inputmode="decimal"></div>`
@@ -175,6 +176,10 @@ $('#rows').addEventListener('input',e=>{
 $('#rows').addEventListener('click',e=>{
   const t=e.target.closest('button');if(!t)return;
   if(t.dataset.s!=null){rows[t.dataset.s].amount=fmtNum(suggest(rows[t.dataset.s]));render()}
+  if(t.dataset.u!=null){
+    const r=rows[t.dataset.u];r.underline=!r.underline;
+    t.setAttribute('aria-pressed',r.underline);t.previousElementSibling.classList.toggle('ul',r.underline);saveDraft();
+  }
   if(t.dataset.x!=null){rows.splice(t.dataset.x,1);render()}
   const mv=(i,j)=>{[rows[i],rows[j]]=[rows[j],rows[i]];render();const el=document.querySelectorAll('.line')[j];if(el)el.scrollIntoView({block:'center',behavior:'smooth'})};
   if(t.dataset.up!=null&&+t.dataset.up>0)mv(+t.dataset.up,+t.dataset.up-1);
@@ -366,7 +371,7 @@ async function makePDF(){
   lines.forEach((r,k)=>{
     const y=243.2+21.34*k;
     doc.setFont('times','bold');col([0,0,0]);
-    rich(doc,r.desc,34.4,y,14,{underline:r.heading});
+    rich(doc,r.desc,34.4,y,14,{underline:r.heading||r.underline});
     if(r.heading)return;
     const put=(v,x)=>{if(String(v).trim()!=='')T(String(v),x,y,14,{a:'center'})};
     put(r.rate,224.6);put(r.km,262);put(r.time,300.3);put(r.toll,339);

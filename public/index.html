@@ -67,7 +67,11 @@ h2{font:bold 13px var(--sans);color:var(--blue);margin:18px 0 8px;letter-spacing
 .switch{display:flex;align-items:center;gap:6px;font:bold 13px var(--sans);color:var(--blue);min-height:44px;margin-left:6px}
 .switch input{width:22px;height:22px;accent-color:var(--blue)}
 .line .desc{width:100%;font:bold 18px var(--serif);color:var(--ink);background:var(--paper);border:1px solid var(--rule);border-radius:6px;padding:10px;min-height:46px}
-.line.is-head .desc{text-decoration:underline}
+.line.is-head .desc,.line .desc.ul{text-decoration:underline}
+.desc-row{display:flex;gap:8px}
+.desc-row .desc{flex:1;min-width:0}
+.ulbtn{flex:none;width:44px;min-height:46px;border-radius:6px;border:1.5px solid var(--blue);background:transparent;color:var(--blue);font:bold 18px var(--serif);text-decoration:underline}
+.ulbtn[aria-pressed=true]{background:var(--blue);color:#fff}
 .nums{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
 .allow{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
 .nums label,.allow label,.amtbox label{display:block;font:bold 12px var(--sans);color:var(--blue);margin-bottom:2px}

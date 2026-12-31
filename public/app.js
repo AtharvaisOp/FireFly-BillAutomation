@@ -4,7 +4,7 @@ const STATUS={draft:'Draft',sent:'Sent',approved:'Approved',discarded:'Discarded
 let rows=[];
 let cur=null;            // the register record being edited (null = brand-new bill)
 let register=[];         // every bill, newest synced copy
-let tab='new', filter='all', openId=null;
+let tab='new', filter='all', openId=null, shown=100;
 
 const blank=(o={})=>Object.assign({desc:'',rate:'',km:'',time:'',toll:'',da:'',nda:'',days:'',amount:'',heading:false,underline:false},o);
 const n=v=>parseFloat(v)||0;
@@ -45,33 +45,62 @@ function toast(msg){const t=$('#toast');t.textContent=msg;t.hidden=false;clearTi
 /* ---------------- register: this device + shared copy on the server ---------------- */
 const REG_KEY='fireflyRegister2';
 function loadLocal(){try{register=JSON.parse(localStorage.getItem(REG_KEY)||'[]')||[]}catch(e){register=[]}}
-function saveLocal(){try{localStorage.setItem(REG_KEY,JSON.stringify(register))}catch(e){}}
-const strip=r=>{const o={...r};delete o._dirty;return o};
-let syncState='idle';
+function saveLocal(){
+  try{localStorage.setItem(REG_KEY,JSON.stringify(register))}
+  catch(e){ // phone storage full: keep everything unsynced plus the newest bills; the server has the rest
+    const keep=[...register].sort((a,b)=>(!!b._dirty-!!a._dirty)||b.updatedAt-a.updatedAt).slice(0,500);
+    try{localStorage.setItem(REG_KEY,JSON.stringify(keep))}catch(e2){toast('This phone is out of storage. Stay online so bills are saved.')}
+  }
+}
+const strip=r=>Object.fromEntries(Object.entries(r).filter(([k])=>k[0]!=='_')); // _fields stay on this device
+let syncState='idle',lastSync=0;
 function syncText(){
-  const dirty=register.filter(r=>r._dirty).length;
+  const clash=register.filter(r=>r._clash).length;
+  const dirty=register.filter(r=>r._dirty&&!r._clash).length;
   if(syncState==='syncing')return'Syncing…';
+  if(clash)return`${clash} bill${clash>1?'s need':' needs'} a different number`;
   if(dirty)return`${dirty} change${dirty>1?'s':''} saved on this phone, waiting to sync`;
   if(syncState==='offline')return'Offline — showing what is saved on this phone';
   return'All bills synced across your devices';
 }
-async function push(rec){
+async function api(path,opt){
+  const r=await fetch(path,{cache:'no-store',...opt});
+  if(r.status===401||r.status===503){
+    const e=await r.json().catch(()=>({}));
+    if(e.error==='login_required'||e.error==='password_not_set')showLogin(e.error);
+  }
+  if(!r.ok)throw new Error('http '+r.status);
+  return r.json();
+}
+let sending=null;
+function flush(){ // one request at a time, carrying everything that is waiting
+  if(!sending)sending=sendWaiting().finally(()=>{sending=null});
+  return sending;
+}
+async function sendWaiting(){
   try{
-    const r=await fetch('api/bills',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({bill:strip(rec)})});
-    if(!r.ok)throw new Error('http '+r.status);
-    const {bill}=await r.json();
-    const i=register.findIndex(x=>x.id===bill.id);
-    if(i>=0){ if(bill.updatedAt>register[i].updatedAt)register[i]=bill; else delete register[i]._dirty }
+    for(;;){
+      const batch=register.filter(x=>x._dirty&&!x._clash).slice(0,200);
+      if(!batch.length)break;
+      const {results}=await api('api/bills',{method:'POST',headers:{'content-type':'application/json'},
+        body:JSON.stringify({bills:batch.map(strip),allowDuplicate:batch.filter(x=>x._dupOk).map(x=>x.id)})});
+      results.forEach((res,k)=>{
+        const i=register.findIndex(x=>x.id===batch[k].id);if(i<0)return;
+        const l=register[i];
+        if(res.error){if(l.updatedAt===batch[k].updatedAt){l._clash=res.by||{};toast(`Bill number ${l.no} is already used on another device`)}return}
+        if(res.bill.updatedAt>l.updatedAt)register[i]=res.bill;
+        else if(res.bill.updatedAt===l.updatedAt){delete l._dirty;delete l._dupOk}
+        // otherwise it was edited again meanwhile: still waiting, goes out on the next pass
+      });
+    }
     saveLocal();syncState='ok';
   }catch(e){syncState='offline'}
-  renderBills();
+  renderAll();
 }
 async function syncAll(){
   syncState='syncing';renderBills();
   try{
-    const r=await fetch('api/bills',{cache:'no-store'});
-    if(!r.ok)throw new Error('http '+r.status);
-    const {bills}=await r.json();
+    const {bills}=await api('api/bills');
     const byId=new Map(register.map(x=>[x.id,x]));
     for(const rb of bills){
       const l=byId.get(rb.id);
@@ -79,17 +108,18 @@ async function syncAll(){
     }
     register=[...byId.values()];
     if(cur){const c=register.find(x=>x.id===cur.id);if(c&&c.updatedAt>cur.updatedAt)cur=c}
-    saveLocal();syncState='ok';
-    await Promise.all(register.filter(x=>x._dirty).map(push));
+    saveLocal();syncState='ok';lastSync=Date.now();
+    await flush();
   }catch(e){syncState='offline'}
   renderAll();
 }
-function upsert(rec){
-  rec.updatedAt=Date.now();rec._dirty=true;
+function upsert(rec,dupOk){
+  rec.updatedAt=Math.max(Date.now(),(rec.updatedAt||0)+1);rec._dirty=true;delete rec._clash;
+  if(dupOk)rec._dupOk=true;
   const i=register.findIndex(x=>x.id===rec.id);
   if(i<0)register.push(rec);else register[i]=rec;
   if(cur&&cur.id===rec.id)cur=rec;
-  saveLocal();renderAll();push(rec);
+  saveLocal();renderAll();flush();
   return rec;
 }
 function snapshot(status){
@@ -229,8 +259,15 @@ function duplicateBill(id){
 }
 function setStatus(id,status){
   const r=register.find(x=>x.id===id);if(!r)return;
+  if(r.status==='discarded'&&register.some(x=>x.id!==id&&x.status!=='discarded'&&x.no&&x.no===r.no)){toast(`Bill number ${r.no} is used by another bill now. Duplicate this one instead.`);return}
   upsert({...r,status});
   toast(`Bill #${r.no} → ${STATUS[status]}`);
+}
+const isoToday=()=>{const d=new Date();return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+function setPaid(id,paid){
+  const r=register.find(x=>x.id===id);if(!r)return;
+  upsert({...r,paidOn:paid?isoToday():''});
+  toast(`Bill #${r.no} marked ${paid?'paid':'not paid'}`);
 }
 function renderFilters(){
   const counts={all:register.length};Object.keys(STATUS).forEach(k=>counts[k]=register.filter(r=>r.status===k).length);
@@ -244,7 +281,7 @@ function renderBills(){
   const list=register.filter(r=>filter==='all'||r.status===filter)
     .sort((a,b)=>(numOf(b)||0)-(numOf(a)||0)||b.updatedAt-a.updatedAt);
   if(!list.length){$('#list').innerHTML=`<div class="empty">${register.length?'No bills here.':'No bills yet. Fill in a bill and tap Save, Share or Download PDF — it will show up here.'}</div>`;return}
-  $('#list').innerHTML=list.map(r=>{
+  $('#list').innerHTML=list.slice(0,shown).map(r=>{
     const open=openId===r.id;
     const acts=[];
     acts.push(`<button class="act" data-a="open" data-id="${r.id}" type="button">${r.status==='discarded'?'View':'Open'}</button>`);
@@ -252,37 +289,45 @@ function renderBills(){
     if(r.status==='sent'||r.status==='draft')acts.push(`<button class="act ok" data-a="approved" data-id="${r.id}" type="button">Approved ✓</button>`);
     if(r.status==='approved')acts.push(`<button class="act" data-a="sent" data-id="${r.id}" type="button">Back to Sent</button>`);
     if(r.status==='sent')acts.push(`<button class="act" data-a="draft" data-id="${r.id}" type="button">Back to Draft</button>`);
+    if(r.status==='sent'||r.status==='approved')acts.push(r.paidOn?`<button class="act" data-a="unpaid" data-id="${r.id}" type="button">Not paid</button>`:`<button class="act ok" data-a="paid" data-id="${r.id}" type="button">Mark paid ₹</button>`);
+    if(r._clash)acts.push(`<button class="act" data-a="keep" data-id="${r.id}" type="button">Keep this number</button>`);
     acts.push(`<button class="act" data-a="dup" data-id="${r.id}" type="button">Duplicate</button>`);
     acts.push(r.status==='discarded'?`<button class="act ok" data-a="draft" data-id="${r.id}" type="button">Restore</button>`:`<button class="act bad" data-a="discarded" data-id="${r.id}" type="button">Discard</button>`);
     return `<article class="bill ${r.status}">
       <button class="bill-head" data-toggle="${r.id}" type="button" aria-expanded="${open}">
         <span class="no">#${esc(r.no||'—')}</span>
-        <span class="who"><span>${esc(r.customer||'No name')}</span><small>${esc(r.ref?r.ref+' · ':'')}${fmtDateShort(r.date)} · ${inr(r.total||0)}</small></span>
+        <span class="who"><span>${esc(r.customer||'No name')}</span><small>${esc(r.ref?r.ref+' · ':'')}${fmtDateShort(r.date)} · ${inr(r.total||0)}${r.paidOn?' · <b class="st-approved">Paid</b>':''}</small>${r._clash?`<small class="clash">Number also used${r._clash.customer?' by '+esc(r._clash.customer):' on another bill'}. Not synced: open it to change the number.</small>`:''}</span>
         <span class="chip st-${r.status}">${STATUS[r.status]}</span>
       </button>
       ${open?`<div class="bill-actions">${acts.join('')}</div>`:''}
-    </article>`}).join('');
+    </article>`}).join('')+(list.length>shown?`<button class="linkbtn" data-more type="button">Show ${Math.min(100,list.length-shown)} more of ${list.length}</button>`:'');
 }
-$('#filters').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(b){filter=b.dataset.f;renderBills()}});
+$('#filters').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(b){filter=b.dataset.f;shown=100;renderBills()}});
 $('#list').addEventListener('click',e=>{
   const t=e.target.closest('button');if(!t)return;
+  if(t.dataset.more!=null){shown+=100;renderBills();return}
   if(t.dataset.toggle){openId=openId===t.dataset.toggle?null:t.dataset.toggle;renderBills();return}
   const id=t.dataset.id,a=t.dataset.a;
   if(a==='open')openBill(id);
   else if(a==='dup')duplicateBill(id);
+  else if(a==='paid'||a==='unpaid')setPaid(id,a==='paid');
+  else if(a==='keep'){const k=register.find(x=>x.id===id);if(k)upsert({...k},true)}
   else if(a)setStatus(id,a);
 });
 $('#syncNow').onclick=syncAll;
 function setTab(t){
   tab=t;
-  $('#viewNew').hidden=t!=='new';$('#viewBills').hidden=t!=='bills';
-  $('#tabNew').classList.toggle('on',t==='new');$('#tabBills').classList.toggle('on',t==='bills');
+  for(const [k,v,b] of [['new','#viewNew','#tabNew'],['bills','#viewBills','#tabBills'],['sales','#viewSales','#tabSales']]){
+    $(v).hidden=t!==k;$(b).classList.toggle('on',t===k);
+  }
   $('#bar').hidden=t!=='new';document.body.classList.toggle('no-bar',t!=='new');
   if(t==='bills')renderBills();
+  if(t==='sales')renderSales();
 }
 $('#tabNew').onclick=()=>setTab('new');
 $('#tabBills').onclick=()=>{setTab('bills');syncAll()};
-function renderAll(){renderBills();renderEditing();}
+$('#tabSales').onclick=()=>{setTab('sales');syncAll()};
+function renderAll(){renderBills();renderEditing();if(tab==='sales')renderSales()}
 
 /* ---------------- start up ---------------- */
 loadLocal();
@@ -293,7 +338,46 @@ if(draft&&Array.isArray(draft.rows)&&draft.rows.length){
 }else freshForm();
 ready=true;
 render();renderAll();
-syncAll();
+// Coming back to the app after a while: pick up bills made on other devices before a number is chosen.
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!$('#app').hidden&&Date.now()-lastSync>3e5)syncAll()});
+addEventListener('online',()=>{if(!$('#app').hidden)syncAll()});
+
+/* ---------------- login ---------------- */
+const IN_KEY='fireflySignedIn';
+function showLogin(why){
+  $('#app').hidden=true;$('#bar').hidden=true;$('#login').hidden=false;
+  try{localStorage.removeItem(IN_KEY)}catch(e){}
+  $('#loginMsg').textContent=why==='password_not_set'?'No password has been set up yet. Add APP_PASSWORD in the Vercel project settings, then redeploy.':'';
+  $('#password').focus();
+}
+function showApp(){
+  $('#login').hidden=true;$('#app').hidden=false;setTab(tab);
+  try{localStorage.setItem(IN_KEY,'1')}catch(e){}
+  syncAll();
+}
+$('#loginForm').onsubmit=async e=>{
+  e.preventDefault();
+  const b=$('#loginGo'),m=$('#loginMsg');b.disabled=true;m.textContent='';
+  try{
+    const r=await fetch('api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({password:$('#password').value})});
+    const j=await r.json().catch(()=>({}));
+    if(r.ok){$('#password').value='';showApp()}
+    else if(j.error==='wrong_password'){m.textContent='That password is not right. Try again.';$('#password').select()}
+    else if(j.error==='password_not_set')showLogin(j.error);
+    else m.textContent='Something went wrong. Try again in a minute.';
+  }catch(err){m.textContent='No connection. Check the internet and try again.'}
+  b.disabled=false;
+};
+$('#logout').onclick=async()=>{
+  const waiting=register.filter(r=>r._dirty).length;
+  if(!confirm(waiting?`${waiting} bill change${waiting>1?'s are':' is'} not synced yet and will be lost. Log out anyway?`:'Log out and remove the bills from this device? They stay safe on the server.'))return;
+  try{const r=await fetch('api/login',{method:'DELETE'});if(!r.ok)throw 0}catch(e){toast('No connection. Could not log out.');return}
+  try{[REG_KEY,'fireflyDraft2',IN_KEY].forEach(k=>localStorage.removeItem(k))}catch(e){}
+  location.reload();
+};
+let signedIn=null;try{signedIn=localStorage.getItem(IN_KEY)}catch(e){}
+if(signedIn)showApp(); // also works offline; the server still checks the session on every request
+else fetch('api/login',{cache:'no-store'}).then(async r=>{const j=await r.json();j.ok?showApp():showLogin(j.error)}).catch(()=>showLogin());
 
 /* ---------- PDF (matches the FireFly_bill_sidd layout, 468 x 648 pt) ---------- */
 const BLUE=[0x44,0x72,0xC4],LINK=[0x05,0x63,0xC1],EO=[0x2E,0x74,0xB5];
@@ -401,6 +485,7 @@ function guards(){
   if(c&&!confirm(`Bill ${c.no} is already used${c.customer?' by '+c.customer:''} (${STATUS[c.status]}). Use the same number again?`))return false;
   return true;
 }
+const sameBill=(a,b)=>['no','status','customer','ref','date','total'].every(k=>a[k]===b[k])&&JSON.stringify((a.rows||[]).map(blank))===JSON.stringify((b.rows||[]).map(blank));
 function record(kind){ // kind: 'draft' on Save, 'sent' after a PDF leaves the app
   const no=$('#billno').value.trim();
   if(!no){toast('Not recorded: enter a bill number first');return null}
@@ -409,8 +494,10 @@ function record(kind){ // kind: 'draft' on Save, 'sent' after a PDF leaves the a
   if(prev&&kind==='draft')status=prev.status;                       // saving never downgrades a sent/approved bill
   if(prev&&kind==='sent'&&prev.status==='approved')status='approved';
   const rec=snapshot(status);
+  if(prev&&!prev._clash&&sameBill(prev,rec)){if(prev._dirty)flush();return prev} // nothing new: no need to use up a write
+  const dupOk=!!conflict();      // the person was asked and chose to use the number again
   cur=rec;                       // from now on this form edits that same bill (no duplicate on 2nd tap)
-  upsert(rec);
+  upsert(rec,dupOk);
   return rec;
 }
 async function build(){
